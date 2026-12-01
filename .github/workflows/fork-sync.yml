@@ -2,12 +2,13 @@ name: Fork Sync
 
 # GitHub Actions 的 cron 只能写 UTC，触发时刻永远按 UTC 解释；这里只把注释与日志统一成北京时间。
 #   cron "0 22 * * *" = UTC 22:00 = 北京时间次日 06:00（日志时间由 UTC+8 小时换算得到，不依赖 runner 的 tzdata）
+#   当前使用冷门分钟 cron "23 22 * * *" = UTC 22:23 = 北京时间次日 06:23（避开整点高峰）
 #   改时间（北京时间 HH:MM）：UTC 小时 = HH - 8，HH < 8 时用前一天 24 + HH - 8
 #     例：北京时间 03:30 → "30 19 * * *"；北京时间 22:15 → "15 14 * * *"
 #   注意：Actions 网页上的运行时间戳一律按 UTC 显示、无法更改；看北京时间请以步骤日志与运行摘要为准。
 on:
   schedule:
-    - cron: "0 22 * * *"
+    - cron: "23 22 * * *"
   workflow_dispatch:
 
 permissions:
@@ -77,7 +78,7 @@ jobs:
           {
             echo "### 🕗 Fork Sync 检查时间（北京时间）：${SYNCED_AT}"
             echo ""
-            echo "- 自动调度：每天北京时间 06:00（cron `0 22 * * *`，Actions 只认 UTC）"
+            echo "- 自动调度：每天北京时间 06:23（cron \`23 22 * * *\`，Actions 只认 UTC）"
             echo ""
           } >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 
