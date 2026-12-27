@@ -1,77 +1,97 @@
 import { describe, it, expect } from 'vitest';
 import {
     pinRemoteRuleUrl,
-    PINNED_RULE_REVISIONS,
     GH_PROXY_BASE,
 } from '../../functions/modules/subscription/builtin-rules-provider.js';
 
 /**
  * 规则源下载链路解析测试。
  *
- * 背景：raw.githubusercontent.com 在中国大陆无法直连，导致客户端拉取 RULE-SET 静默失败。
- * jsDelivr 已按合规要求整体封禁 ACL4SSR 仓库（403），因此：
- * - ACL4SSR：国内请求方走 gh-proxy.org 加速，国外请求方保持 raw 直连（均锁定修订号）
- * - 其它仓库（SagerNet/blackmatrix7 等）：继续镜像到 jsDelivr 并锁定修订号
+ * 背景：本仓库取消 PINNED_RULE_REVISIONS 强制锁版本，保留源链接原始分支/引用（如 master）。
+ * - 默认（isChinaClient=false）：统一直连 GitHub 官方源（raw.githubusercontent.com），不走反代/CDN 缓存
+ * - 国内/显式镜像（isChinaClient=true / mirror=true）：ACL4SSR 走 gh-proxy.org（jsDelivr 已封禁），
+ *   其它仓库可重写为 jsDelivr 镜像（保留原始分支/引用并使用 @ 分隔符）
  */
 describe('pinRemoteRuleUrl - 规则源下载链路解析', () => {
-    it('ACL4SSR 链接在国外请求方保持 raw 直连并锁定版本（不走已被封禁的 jsDelivr）', () => {
+    it('ACL4SSR 链接在默认直连模式下保持 raw 直连并保留原始分支 master（不锁旧版本）', () => {
         const out = pinRemoteRuleUrl(
             'https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/Providers/BanAD.yaml'
         );
         expect(out).toBe(
-            `https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/${PINNED_RULE_REVISIONS.ACL4SSR}/Clash/Providers/BanAD.yaml`
+            'https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/Providers/BanAD.yaml'
         );
         expect(out).not.toContain('jsdelivr');
     });
 
-    it('ACL4SSR 链接在国内请求方走 gh-proxy.org 加速', () => {
+    it('ACL4SSR 链接在国内请求方走 gh-proxy.org 加速且保留原始分支 master', () => {
         const out = pinRemoteRuleUrl(
             'https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/Providers/BanAD.yaml',
             { isChinaClient: true }
         );
         expect(out).toBe(
-            `${GH_PROXY_BASE}https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/${PINNED_RULE_REVISIONS.ACL4SSR}/Clash/Providers/BanAD.yaml`
+            `${GH_PROXY_BASE}https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/Providers/BanAD.yaml`
         );
     });
 
-    it('将 sing-geosite / sing-geoip 链接重写为 jsDelivr', () => {
-        const geosite = pinRemoteRuleUrl(
+    it('sing-geosite / sing-geoip 默认保持 raw 直连，开启 mirror 时重写为 jsDelivr 并保留原始分支', () => {
+        const directGeosite = pinRemoteRuleUrl(
             'https://raw.githubusercontent.com/SagerNet/sing-geosite/main/geosite-netflix.srs'
         );
-        expect(geosite).toBe(
-            `https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@${PINNED_RULE_REVISIONS.SING_GEOSITE}/geosite-netflix.srs`
+        expect(directGeosite).toBe(
+            'https://raw.githubusercontent.com/SagerNet/sing-geosite/main/geosite-netflix.srs'
         );
 
-        const geoip = pinRemoteRuleUrl(
-            'https://raw.githubusercontent.com/SagerNet/sing-geoip/main/geoip-cn.srs'
+        const mirroredGeosite = pinRemoteRuleUrl(
+            'https://raw.githubusercontent.com/SagerNet/sing-geosite/main/geosite-netflix.srs',
+            { mirror: true }
         );
-        expect(geoip).toContain('cdn.jsdelivr.net/gh/SagerNet/sing-geoip@');
-        expect(geoip).toContain('/geoip-cn.srs');
+        expect(mirroredGeosite).toBe(
+            'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@main/geosite-netflix.srs'
+        );
+
+        const mirroredGeoip = pinRemoteRuleUrl(
+            'https://raw.githubusercontent.com/SagerNet/sing-geoip/main/geoip-cn.srs',
+            { isChinaClient: true }
+        );
+        expect(mirroredGeoip).toBe(
+            'https://cdn.jsdelivr.net/gh/SagerNet/sing-geoip@main/geoip-cn.srs'
+        );
     });
 
-    it('将 blackmatrix7 链接重写为 jsDelivr 并锁定版本（@ 修订分隔符）', () => {
-        const out = pinRemoteRuleUrl(
+    it('blackmatrix7 默认保持 raw 直连与 master 分支，开启 mirror 时使用 jsDelivr @ 分隔符', () => {
+        const direct = pinRemoteRuleUrl(
             'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Claude/Claude.list'
         );
-        expect(out).toContain('cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@');
-        expect(out).toContain('/rule/Clash/Claude/Claude.list');
+        expect(direct).toBe(
+            'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Claude/Claude.list'
+        );
+
+        const mirrored = pinRemoteRuleUrl(
+            'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Claude/Claude.list',
+            { mirror: true }
+        );
+        expect(mirrored).toBe(
+            'https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Claude/Claude.list'
+        );
     });
 
-    it('mirror=false 时仅锁定版本，仍使用 raw 域名', () => {
+    it('mirror=false 时即使 isChinaClient=true 也保持 raw 域名且不锁版本', () => {
         const out = pinRemoteRuleUrl(
             'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Claude/Claude.list',
-            { mirror: false }
+            { isChinaClient: true, mirror: false }
         );
-        expect(out).toContain('raw.githubusercontent.com/blackmatrix7/ios_rule_script/');
-        expect(out).toContain(PINNED_RULE_REVISIONS.BLACKMATRIX);
+        expect(out).toBe(
+            'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/Claude/Claude.list'
+        );
         expect(out).not.toContain('jsdelivr');
     });
 
-    it('未知仓库仍会被镜像（只是不锁版本）', () => {
-        const out = pinRemoteRuleUrl(
-            'https://raw.githubusercontent.com/someone/somerepo/main/path/file.yaml'
+    it('未知仓库默认保持 raw 直连，开启 mirror 时重写为 jsDelivr', () => {
+        const rawUrl = 'https://raw.githubusercontent.com/someone/somerepo/main/path/file.yaml';
+        expect(pinRemoteRuleUrl(rawUrl)).toBe(rawUrl);
+        expect(pinRemoteRuleUrl(rawUrl, { mirror: true })).toBe(
+            'https://cdn.jsdelivr.net/gh/someone/somerepo@main/path/file.yaml'
         );
-        expect(out).toBe('https://cdn.jsdelivr.net/gh/someone/somerepo@main/path/file.yaml');
     });
 
     it('非 GitHub raw 的地址原样返回', () => {

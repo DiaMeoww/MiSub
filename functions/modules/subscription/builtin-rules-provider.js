@@ -502,25 +502,21 @@ export const GEOX_URLS = Object.freeze({
 /**
  * 解析远程规则源在客户端侧的实际下载地址。
  *
- * - raw.githubusercontent.com 在中国大陆长期无法直连，会导致客户端拉取
- *   RULE-SET 静默失败（路由规则缺失、广告拦截失效、分流错乱）。
- * - jsDelivr 已按合规要求整体封禁 ACL4SSR 仓库（对所有请求返回 403 提示文本），
- *   因此 ACL4SSR 不能再走 jsDelivr：国内请求方使用 gh-proxy.org 加速前缀，
- *   国外请求方保持 raw 直连。是否国内由请求方地理位置决定（request.cf.country）。
- * - 其它仓库（SagerNet / blackmatrix7 等）不受封禁影响，继续走 jsDelivr 镜像。
- *
- * 所有分支均保留「锁定版本」行为：若目标仓库在 PINNED_RULE_REVISIONS 中有固定
- * 修订号，则用固定修订号替换原始分支/标签，避免上游改动导致规则漂移。
- * 注意 jsDelivr 的修订分隔符必须为 @（/gh/USER/REPO@SHA/...）。
+ * - 本仓库取消 PINNED_RULE_REVISIONS 版本锁定，保留源链接原始分支/引用（如 master），
+ *   让客户端持续同步上游最新规则，不再停留在旧 commit 快照。
+ * - 默认（isChinaClient=false）统一直连 GitHub 官方源（raw.githubusercontent.com），
+ *   避免第三方加速/CDN 镜像缓存延迟导致规则同步滞后。
+ * - 显式开启加速时：ACL4SSR 走 gh-proxy.org（因 jsDelivr 已封禁 ACL4SSR），
+ *   其它仓库可走 jsDelivr 镜像（修订分隔符为 @：/gh/USER/REPO@REF/...）。
  *
  * @param {string} sourceUrl 原始规则源地址
  * @param {Object}  [options]
- * @param {boolean} [options.mirror=true] 非 ACL4SSR 仓库是否启用 jsDelivr 镜像
  * @param {boolean} [options.isChinaClient=false] 请求方是否位于中国大陆
+ * @param {boolean} [options.mirror=isChinaClient] 非 ACL4SSR 仓库是否启用 jsDelivr 镜像
  * @returns {string} 重写后的地址（不满足条件时原样返回）
  */
 export function pinRemoteRuleUrl(sourceUrl, options = {}) {
-    const { mirror = true, isChinaClient = false } = options;
+    const { isChinaClient = false, mirror = isChinaClient } = options;
     const raw = String(sourceUrl || '').trim();
     if (!/^https?:\/\//i.test(raw)) return sourceUrl;
 
@@ -530,31 +526,21 @@ export function pinRemoteRuleUrl(sourceUrl, options = {}) {
         const parts = url.pathname.split('/').filter(Boolean);
         if (parts.length < 4) return raw;
         const key = `${parts[0].toLowerCase()}/${parts[1].toLowerCase()}`;
-        const revisions = {
-            'acl4ssr/acl4ssr': PINNED_RULE_REVISIONS.ACL4SSR,
-            'sagernet/sing-geosite': PINNED_RULE_REVISIONS.SING_GEOSITE,
-            'sagernet/sing-geoip': PINNED_RULE_REVISIONS.SING_GEOIP,
-            'blackmatrix7/ios_rule_script': PINNED_RULE_REVISIONS.BLACKMATRIX,
-        };
-        const revision = revisions[key];
-        if (revision) {
-            parts[2] = revision;
-        }
 
         const [owner, repo, ref, ...rest] = parts;
         if (!owner || !repo || !ref || rest.length === 0) return raw;
 
-        const pinnedTarget = `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${rest.join('/')}`;
+        const targetUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${rest.join('/')}`;
 
         if (key === 'acl4ssr/acl4ssr') {
-            return isChinaClient ? `${GH_PROXY_BASE}${pinnedTarget}` : pinnedTarget;
+            return isChinaClient ? `${GH_PROXY_BASE}${targetUrl}` : targetUrl;
         }
 
         if (mirror) {
             return `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${ref}/${rest.join('/')}`;
         }
 
-        return pinnedTarget;
+        return targetUrl;
     } catch {
         return raw;
     }

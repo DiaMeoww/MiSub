@@ -73,6 +73,7 @@ const ACL4SSR_ROOT_LIST_ONLY_FILES = new Set([
     'proxymedia',
     'chinadomain',
     'download',
+    'proxygfwlist',
     'unban',
 ]);
 

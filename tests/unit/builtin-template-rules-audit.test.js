@@ -179,11 +179,17 @@ describe('Builtin template rule audit', () => {
         expect(Object.values(providers).every((provider) => provider.format === 'binary')).toBe(
             true
         );
-        // 规则源应重写为国内可直连的 jsDelivr 镜像（raw.githubusercontent.com 在大陆不可达）
+        // 默认保持 raw 直连；国内请求方走 jsDelivr 镜像
         expect(providers.ADS.url).toBe(
+            'https://raw.githubusercontent.com/SagerNet/sing-geosite/0adeef8a3b9201292f6786ef4de81bcc02e971eb/geosite-category-ads-all.srs'
+        );
+        const mainlandProviders = getRemoteProviderDefinitions('singbox', rawRules, {
+            isChinaClient: true,
+        });
+        expect(mainlandProviders.ADS.url).toBe(
             'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@0adeef8a3b9201292f6786ef4de81bcc02e971eb/geosite-category-ads-all.srs'
         );
-        expect(providers.ADS.url).not.toContain('raw.githubusercontent.com');
+        expect(mainlandProviders.ADS.url).not.toContain('raw.githubusercontent.com');
     });
 
     it('emits sing-box ADS rule set as binary SRS in builtin config', () => {
@@ -197,7 +203,7 @@ describe('Builtin template rule audit', () => {
         expect(adsRuleSet).toMatchObject({
             type: 'remote',
             format: 'binary',
-            url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@0adeef8a3b9201292f6786ef4de81bcc02e971eb/geosite-category-ads-all.srs',
+            url: 'https://raw.githubusercontent.com/SagerNet/sing-geosite/0adeef8a3b9201292f6786ef4de81bcc02e971eb/geosite-category-ads-all.srs',
             http_client: { detour: DNS_PROXY_GROUP },
         });
         expect(adsRuleSet).not.toHaveProperty('download_detour');
