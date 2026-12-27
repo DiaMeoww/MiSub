@@ -989,9 +989,9 @@ export async function handleMisubRequest(context) {
             resolvedGlobalLevel;
     }
 
-    // 规则源下载链路固定走 gh-proxy 加速（对国内外请求均可用），
-    // 不再根据请求方出口 IP 变化，避免同一订阅链接在不同网络下生成不同规则地址。
-    const isChinaClient = true;
+    // 本仓库禁用 gh-proxy 规则源加速，统一直连 GitHub 官方源（raw.githubusercontent.com），
+    // 避免第三方加速节点缓存延迟导致规则同步滞后。
+    const isChinaClient = false;
 
     // === 缓存机制：快速响应客户端请求 ===
     // exclude / rename / emoji 等请求级参数会改变生成结果：带参数的请求使用独立的缓存键，
