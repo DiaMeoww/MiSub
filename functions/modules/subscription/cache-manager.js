@@ -44,11 +44,12 @@ export async function resolveNodeListWithCache({
     cacheKey,
     forceRefresh,
     refreshNodes,
-    context,
+    context = {},
     targetMisubsCount,
     expectedNodeCount = 0,
     cacheFlags = null,
 }) {
+    context.cacheStatus = 'unknown';
     const { data: cachedData, status: cacheStatus } = forceRefresh
         ? { data: null, status: 'miss' }
         : await getCache(storageAdapter, cacheKey);
@@ -59,7 +60,7 @@ export async function resolveNodeListWithCache({
         Boolean(cacheFlags) &&
         JSON.stringify(cachedData.flags || null) !== JSON.stringify(cacheFlags);
     if (flagsMismatch) {
-        console.info(`[Cache] Ignoring cache ${cacheKey} because render flags changed`);
+        console.info('[Cache] Ignoring cache because render flags changed');
     }
 
     let combinedNodeList;
@@ -73,11 +74,12 @@ export async function resolveNodeListWithCache({
 
     if (cacheLooksIncomplete) {
         console.warn(
-            `[Cache] Ignoring incomplete cache ${cacheKey} (${countCachedNodes(cachedData)} cached vs ${expectedNodeCount} expected nodes)`
+            `[Cache] Ignoring incomplete cache (${countCachedNodes(cachedData)} cached vs ${expectedNodeCount} expected nodes)`
         );
     }
 
     if ((cacheStatus === 'stale' || cacheStatus === 'expired') && canUseCachedData) {
+        context.cacheStatus = 'REFRESHING';
         const cachedNodeCount = countCachedNodes(cachedData);
         combinedNodeList = cachedData.nodes;
         cacheHeaders = createCacheHeaders('REFRESHING', cachedNodeCount);
@@ -90,6 +92,7 @@ export async function resolveNodeListWithCache({
 
         populateCachedStats(context, cachedNodeCount, targetMisubsCount);
     } else {
+        context.cacheStatus = forceRefresh ? 'BYPASS' : 'MISS';
         combinedNodeList = await refreshNodes(false);
         cacheHeaders = createCacheHeaders(
             'MISS',
@@ -97,5 +100,8 @@ export async function resolveNodeListWithCache({
         );
     }
 
+    context.foregroundGenerationStats = context.generationStats
+        ? { ...context.generationStats }
+        : {};
     return { combinedNodeList, cacheHeaders, cacheStatus };
 }

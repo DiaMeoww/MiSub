@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { resolveNodeListWithCache } from '../../functions/modules/subscription/cache-manager.js';
 
 function createStorage(cachedData) {
@@ -8,6 +8,32 @@ function createStorage(cachedData) {
 }
 
 describe('resolveNodeListWithCache', () => {
+    it('preserves optional context compatibility', async () => {
+        const result = await resolveNodeListWithCache({
+            storageAdapter: createStorage(null),
+            cacheKey: 'optional-context',
+            refreshNodes: async () => 'trojan://synthetic@192.0.2.1:443',
+            targetMisubsCount: 1,
+        });
+        expect(result.cacheHeaders['X-Cache-Status']).toBe('MISS');
+    });
+
+    it('records forced refresh as BYPASS without changing the MISS response header', async () => {
+        const context = {};
+        const storageAdapter = createStorage(null);
+        const result = await resolveNodeListWithCache({
+            storageAdapter,
+            cacheKey: 'force-refresh',
+            forceRefresh: true,
+            refreshNodes: async () => 'trojan://synthetic@192.0.2.1:443',
+            context,
+            targetMisubsCount: 1,
+        });
+        expect(context.cacheStatus).toBe('BYPASS');
+        expect(storageAdapter.get).not.toHaveBeenCalled();
+        expect(result.cacheHeaders['X-Cache-Status']).toBe('MISS');
+    });
+
     it('always triggers synchronous refresh and returns MISS even when cache is present under 0 TTL configuration', async () => {
         const refreshNodes = vi.fn().mockResolvedValue('trojan://password@1.2.3.5:443#JP-01');
         const context = { waitUntil: vi.fn() };
@@ -32,6 +58,8 @@ describe('resolveNodeListWithCache', () => {
         expect(refreshNodes).toHaveBeenCalledTimes(1);
         expect(refreshNodes).toHaveBeenCalledWith(false);
         expect(context.waitUntil).not.toHaveBeenCalled();
+        expect(context.cacheStatus).toBe('MISS');
+        expect(context.foregroundGenerationStats).toEqual({});
     });
 
     it('refreshes synchronously when a usable cache contains zero nodes', async () => {
